@@ -6,31 +6,32 @@
     for (var k = 0; k < list.length; k++) if (list[k] >= salary && (!cap || list[k] <= cap)) return list[k];
     var last = list[list.length - 1]; if (cap) { for (k = list.length - 1; k >= 0; k--) if (list[k] <= cap) return list[k]; } return last;
   }
-  function laborGrade(s) { return grade(R.laborGrades, s); }
-  function healthGrade(s) { return grade(R.healthGrades, s); }
-  function pensionWage(s) { return Math.min(grade(R.healthGrades, s), R.pensionMaxWage); }
-  function occWage(s) { return Math.min(grade(R.healthGrades, s), R.occMaxWage); }
-  // 勞健保費：salary 月薪, dependents 健保眷屬人數, selfRate 勞退自提 %(0-6)
-  function insurance(salary, dependents, selfRate) {
+  function laborGrade(s, year) { return grade(R.params(year).laborGrades, s); }
+  function healthGrade(s, year) { return grade(R.params(year).healthGrades, s); }
+  function pensionWage(s, year) { var P = R.params(year); return Math.min(grade(P.healthGrades, s), P.pensionMaxWage); }
+  function occWage(s, year) { var P = R.params(year); return Math.min(grade(P.healthGrades, s), P.occMaxWage); }
+  // 勞健保費：salary 月薪, dependents 健保眷屬人數, selfRate 勞退自提 %(0-6), year '115' | '116'（省略＝依今天日期，2027/1/1 起為 116）
+  function insurance(salary, dependents, selfRate, year) {
     if (!(salary > 0)) return null;
-    dependents = Math.max(0, Math.min(R.healthMaxDependents, Math.floor(dependents || 0)));
+    var P = R.params(year);
+    dependents = Math.max(0, Math.min(P.healthMaxDependents, Math.floor(dependents || 0)));
     selfRate = Math.max(0, Math.min(6, selfRate || 0));
-    var lg = laborGrade(salary), hg = healthGrade(salary), pw = pensionWage(salary), ow = occWage(salary);
-    var part = function (share) { return round(lg * R.laborRateOrdinary * share) + round(lg * R.laborRateEmployment * share); };
-    var hPer = round(hg * R.healthRate * R.healthShare.employee);
+    var lg = laborGrade(salary, year), hg = healthGrade(salary, year), pw = pensionWage(salary, year), ow = occWage(salary, year);
+    var part = function (share) { return round(lg * P.laborRateOrdinary * share) + round(lg * P.laborRateEmployment * share); };
+    var hPer = round(hg * P.healthRate * P.healthShare.employee);
     var res = {
       laborGrade: lg, healthGrade: hg, pensionWage: pw,
-      labor: { employee: part(R.laborShare.employee), employer: part(R.laborShare.employer), gov: part(R.laborShare.gov) },
-      health: { employee: hPer * (1 + dependents), employer: round(hg * R.healthRate * R.healthShare.employer * (1 + R.healthAvgDependents)), gov: round(hg * R.healthRate * R.healthShare.gov * (1 + R.healthAvgDependents)) },
-      occ: round(ow * R.occRate),
-      pension: { employer: round(pw * R.pensionEmployerRate), self: round(pw * selfRate / 100) }
+      labor: { employee: part(P.laborShare.employee), employer: part(P.laborShare.employer), gov: part(P.laborShare.gov) },
+      health: { employee: hPer * (1 + dependents), employer: round(hg * P.healthRate * P.healthShare.employer * (1 + P.healthAvgDependents)), gov: round(hg * P.healthRate * P.healthShare.gov * (1 + P.healthAvgDependents)) },
+      occ: round(ow * P.occRate),
+      pension: { employer: round(pw * P.pensionEmployerRate), self: round(pw * selfRate / 100) }
     };
     res.employeeTotal = res.labor.employee + res.health.employee + res.pension.self;
     res.employerTotal = res.labor.employer + res.health.employer + res.occ + res.pension.employer;
     return res;
   }
-  function takeHome(salary, dependents, selfRate) {
-    var ins = insurance(salary, dependents, selfRate); if (!ins) return null;
+  function takeHome(salary, dependents, selfRate, year) {
+    var ins = insurance(salary, dependents, selfRate, year); if (!ins) return null;
     ins.net = salary - ins.employeeTotal; return ins;
   }
   function bracketTax(net, brackets) {
@@ -44,7 +45,9 @@
     var gross = salaryIncome + Math.max(0, o.otherIncome || 0);
     var people = 1 + (o.married ? 1 : 0) + Math.max(0, o.dependents || 0);
     var elderly = Math.min(Math.max(0, o.elderly || 0), people);
-    var exemption = (people - elderly) * T.exemption + elderly * T.exemption70;
+    // 未成年子女（扶養、未滿 18 歲）：115 年度起免稅額增加 50%（所得稅法第 17 條，115/9/11 修正公布）
+    var kids = T.exemptionChild ? Math.min(Math.max(0, Math.floor(o.children || 0)), Math.max(0, o.dependents || 0), people - elderly) : 0;
+    var exemption = (people - elderly - kids) * T.exemption + elderly * T.exemption70 + kids * (T.exemptionChild || T.exemption);
     var std = o.married ? T.standardMarried : T.standard;
     var general = Math.max(std, o.itemized || 0);
     var net = Math.max(0, gross - exemption - general);
@@ -84,7 +87,7 @@
     if (!(o.salary > 0) || !(years > 0) || years > 60) return null;
     var bal = o.balance || 0, contrib = 0, sal = o.salary;
     for (var y = 0; y < years; y++) {
-      var w = pensionWage(sal), m = round(w * R.pensionEmployerRate) + round(w * Math.min(6, o.selfRate || 0) / 100);
+      var w = pensionWage(sal, o.year), m = round(w * R.pensionEmployerRate) + round(w * Math.min(6, o.selfRate || 0) / 100);
       for (var k = 0; k < 12; k++) { bal = bal * (1 + r) + m; contrib += m; }
       sal *= 1 + g;
     }

@@ -1,9 +1,9 @@
 /* 台灣費率與常數 —— 每年更新請只改這個檔案
- * 資料更新日期 (as of): 2026-10-10
+ * 資料更新日期 (as of): 2026-12-06
  */
 (function (root) {
   var R = {
-    updated: '2026-10-10',
+    updated: '2026-12-06',
     // 基本工資 115年(2026)：月 29,500、時 196
     // 來源: https://www.mol.gov.tw/ (115.1.1 生效)；https://www.jfcpa.com.tw/storage/app/public/filesdata/December2025/si3cK1jN0vhHNNHLBRly.pdf  as of 2026-10-10
     minWageMonthly: 29500,
@@ -34,7 +34,7 @@
     // 114年度(115年5月申報): https://gazette.nat.gov.tw/EG_FileManager/eguploadpub/eg030223/ch04/type3/gov30/num16/Eg.htm
     // 115年度(116年5月申報): https://gazette.nat.gov.tw/EG_FileManager/eguploadpub/eg031224/ch04/type3/gov30/num12/Eg.htm  as of 2026-10-10
     tax: {
-      '115': { exemption: 101000, exemption70: 151500, standard: 136000, standardMarried: 272000, salaryDeduction: 227000,
+      '115': { exemption: 101000, exemption70: 151500, exemptionChild: 151500, standard: 136000, standardMarried: 272000, salaryDeduction: 227000,
         brackets: [[610000, 0.05, 0], [1380000, 0.12, 42700], [2770000, 0.20, 153100], [5190000, 0.30, 430100], [Infinity, 0.40, 949100]] },
       '114': { exemption: 97000, exemption70: 145500, standard: 131000, standardMarried: 262000, salaryDeduction: 218000,
         brackets: [[590000, 0.05, 0], [1330000, 0.12, 41300], [2660000, 0.20, 147700], [4980000, 0.30, 413700], [Infinity, 0.40, 911700]] }
@@ -44,6 +44,34 @@
     // 資遣費新制（勞工退休金條例第12條）：每滿一年 0.5 個月，最高 6 個月
     severancePerYear: 0.5,
     severanceMaxMonths: 6
+  };
+  // 116 年（2027/1/1 起）：基本工資、勞保費率與分級表、勞退分級表為已公告；健保分級表為衛福部 115/12/1 預告的草案（正式公告後再確認）
+  // 勞保：勞動部 115/11/17 勞動保2字第1150092891號令（分級表 10 級，第 1 級 30,900）；勞保局 115/11/17 公告：普通事故費率 12% + 就保 1% = 13%
+  // 健保費率：衛福部健保會 115/9 決議 116 年維持 5.17%；健保投保金額分級表第 1 級 30,900：行政院公報 第032卷第222期（20261201）修正草案
+  // 其餘（職災、勞退 6%、負擔比例、健保眷口數）沿用上方 115 年數值
+  // 116 年度（117 年 5 月申報）：財政部 115/12/1 公告免予調整，各項金額同 115 年度
+  R.tax['116'] = R.tax['115'];
+  R.byYear = {
+    '115': {},
+    '116': {
+      minWageMonthly: 30900, minWageHourly: 205,
+      laborRateOrdinary: 0.12,
+      laborGrades: [30900, 31800, 33300, 34800, 36300, 38200, 40100, 42000, 43900, 45800],
+      healthGrades: [30900].concat(R.healthGrades.slice(2)),
+      healthGradesDraft: true
+    }
+  };
+  // 依台北時間判斷預設年度：2027-01-01 起用 116，之前用 115
+  R.currentYear = function () {
+    var d; try { d = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); } catch (e) { d = ''; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { var t = new Date(Date.now() + 8 * 3600 * 1000); d = t.toISOString().slice(0, 10); }
+    return d >= '2027-01-01' ? '116' : '115';
+  };
+  R.params = function (year) {
+    var o = {}, k, y = R.byYear[year] || R.byYear[R.currentYear()];
+    for (k in R) if (k !== 'byYear' && typeof R[k] !== 'function') o[k] = R[k];
+    for (k in y) o[k] = y[k];
+    return o;
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = R; else root.RATES = R;
 })(this);
