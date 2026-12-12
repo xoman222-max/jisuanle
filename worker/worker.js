@@ -2,7 +2,7 @@
 import { EmailMessage } from 'cloudflare:email';
 import { DurableObject } from 'cloudflare:workers';
 
-const TO = 'ai2chuio@mail.grokbot.com';
+const TO = 'xoman222@gmail.com';
 const FROM = 'feedback@jisuanle.com';
 const CATS = { bug: '錯誤回報', suggest: '功能建議', newtool: '新工具', data: '費率法規更新', other: '其他' };
 const LIMITS = { name: 50, email: 100, tool: 100, page: 300, message: 3000 };
