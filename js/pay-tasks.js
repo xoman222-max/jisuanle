@@ -12,12 +12,13 @@
       if(el('resident').value!=='yes'){
         block.textContent='此比較僅適用居住者，其他身分請核對上方逐筆試算及給付月份。';return;
       }
-      const insured=num('insured')||window.BONUSTW.insuredGrade(salary);
+      const insured=num('insured'),year=el('bonusYear').value,priorBonus=num('priorBonus');
+      if(!el('priorBonus').validity.valid||salary<0)return;
       const total=el('payway').value==='split'?['p1','p2','p3'].reduce((a,k)=>a+Math.max(0,Math.round(num(k))),0):
         Math.round(el('mode').value==='amount'?num('amount'):salary*num('months'));
       if(!(total>1&&insured>0))return;
       const part=Math.floor(total/2);
-      const calc=payments=>window.BONUSTW.calc({salary,insured,payments,resident:true});
+      const calc=payments=>window.BONUSTW.calc({year,priorBonus,salary,insured,payments,resident:true});
       const a=calc([total]),b=calc([part,total-part]);
       rows.push(['年終總額',money(total)],['一次發 · 預扣／補充保費',money(a.tax)+' ／ '+money(a.nhi)],
         ['一次發實領',money(a.net)],['分兩次 · 預扣／補充保費',money(b.tax)+' ／ '+money(b.nhi)],
