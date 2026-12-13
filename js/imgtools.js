@@ -12,20 +12,20 @@
   function ctx(c) { var g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; return g; }
   function iw(i) { return i.naturalWidth || i.width; } function ih(i) { return i.naturalHeight || i.height; }
   function files() { return window.__testFiles || [].slice.call(($('files') || {}).files || []); }
-  function loadImg(f) { return new Promise(function (ok, no) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { no(new Error(/heic|heif/i.test(f.type + f.name) ? T.heic : (f.name || 'image') + ' ✕')); }; im.src = URL.createObjectURL(f); }); }
+  function loadImg(f) { return new Promise(function (ok, no) { var im = new Image(); im.onload = function () { URL.revokeObjectURL(im.src); ok(im); }; im.onerror = function () { URL.revokeObjectURL(im.src); no(new Error(/heic|heif/i.test(f.type + f.name) ? T.heic : (f.name || 'image') + ' ✕')); }; im.src = URL.createObjectURL(f); }); }
   function images() { var fs = files(); if (!fs.length) throw new Error(T.pick); return Promise.all(fs.map(loadImg)); }
   function blob(c, type, q) { return new Promise(function (ok) { c.toBlob(ok, type || 'image/png', q); }); }
   function u8(b) { return b.arrayBuffer().then(function (a) { return new Uint8Array(a); }); }
   var base = function (n) { return (n || 'image').replace(/\.[^.]+$/, ''); };
   var ext = function (t) { return { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'application/pdf': 'pdf', 'application/zip': 'zip', 'image/x-icon': 'ico' }[t] || 'bin'; };
-  var kb = function (n) { return n > 1048576 ? (n / 1048576).toFixed(2) + ' MB' : (n / 1024).toFixed(1) + ' KB'; };
+  var kb = function (n) { return n > 1000000 ? (n / 1000000).toFixed(2) + ' MB' : (n / 1000).toFixed(1) + ' KB'; };
   // 顯示結果：items [{name, blob, w, h, note}]
   async function show(items, extraHTML) {
-    var out = $('out'); out.innerHTML = extraHTML || ''; $('outCard').hidden = false;
+    var out = $('out'); out.querySelectorAll('a[download][href^="blob:"]').forEach(function(a){URL.revokeObjectURL(a.href);}); out.innerHTML = extraHTML || ''; $('outCard').hidden = false;
     window.__out = [];
     for (const it of items) {
-      var url = URL.createObjectURL(it.blob), d = document.createElement('div'); d.className = 'outitem';
-      d.innerHTML = (/^image\//.test(it.blob.type) ? '<a href="' + url + '" target="_blank" rel="noopener" title="' + (CN ? '点击在新标签页查看原尺寸' : '點擊在新分頁查看原尺寸') + '"><img src="' + url + '" alt=""></a>' : '') + '<div class="note">' + it.name + (it.w ? '｜' + it.w + ' × ' + it.h : '') + '｜' + kb(it.blob.size) + (it.note ? '｜' + it.note : '') + (/^image\//.test(it.blob.type) ? '｜<a class="fullsize" href="' + url + '" target="_blank" rel="noopener">' + (CN ? '查看原尺寸 ↗' : '查看原尺寸 ↗') + '</a>' : '') + '</div><a class="btn" download="' + it.name + '" href="' + url + '">' + T.dl + '</a>';
+      var safeName = String(it.name).replace(/[&<>"']/g, function(s){return '&#'+s.charCodeAt(0)+';'}); var url = URL.createObjectURL(it.blob), d = document.createElement('div'); d.className = 'outitem';
+      d.innerHTML = (/^image\//.test(it.blob.type) ? '<a href="' + url + '" target="_blank" rel="noopener" title="' + (CN ? '点击在新标签页查看原尺寸' : '點擊在新分頁查看原尺寸') + '"><img src="' + url + '" alt=""></a>' : '') + '<div class="note">' + safeName + (it.w ? '｜' + it.w + ' × ' + it.h : '') + '｜' + kb(it.blob.size) + (it.note ? '｜' + it.note : '') + (/^image\//.test(it.blob.type) ? '｜<a class="fullsize" href="' + url + '" target="_blank" rel="noopener">' + (CN ? '查看原尺寸 ↗' : '查看原尺寸 ↗') + '</a>' : '') + '</div><a class="btn" download="' + safeName + '" href="' + url + '">' + T.dl + '</a>';
       out.appendChild(d); window.__out.push({ name: it.name, type: it.blob.type, size: it.blob.size, width: it.w, height: it.h });
     }
     if (items.length > 1) { var z = new Blob([K.makeZip(await Promise.all(items.map(async function (it) { return { name: it.name, data: await u8(it.blob) }; })))], { type: 'application/zip' }); var a = document.createElement('a'); a.className = 'btn'; a.download = 'images.zip'; a.href = URL.createObjectURL(z); a.textContent = T.zip; out.insertBefore(a, out.firstChild); window.__zip = z.size; }
@@ -42,6 +42,7 @@
     crop: async function () { var im = (await images())[0], p = v('preset').split(':'), ratio, ow, oh; if (p[0] === 'mm') { ow = K.mmToPx(+p[1]); oh = K.mmToPx(+p[2]); ratio = ow / oh; } else if (p[0] === 'free') { ratio = (v('rw') || 1) / (v('rh') || 1); } else { ratio = +p[1] / +p[2]; }
       var b = K.cropBox(iw(im), ih(im), ratio, v('zoom'), v('ox') / 100, v('oy') / 100); if (!ow) { ow = b.w; oh = b.h; } var c = canvas(ow, oh), g = ctx(c); g.fillStyle = '#fff'; g.fillRect(0, 0, ow, oh); g.drawImage(im, b.x, b.y, b.w, b.h, 0, 0, ow, oh);
       var res = [await canvasItem(c, files()[0].name + '_crop', 'image/jpeg', 0.95, p[0] === 'mm' ? p[1] + '×' + p[2] + ' mm @300dpi' : '')];
+      if(window.PhotoTasks) await window.PhotoTasks.crop(res[0],c);
       if (p[0] === 'mm' && v('sheet')) { var S = canvas(K.mmToPx(152.4), K.mmToPx(101.6)), sg = ctx(S), gap = K.mmToPx(2), cols = Math.floor((S.width + gap) / (ow + gap)), rows = Math.floor((S.height + gap) / (oh + gap)); sg.fillStyle = '#fff'; sg.fillRect(0, 0, S.width, S.height); for (var r = 0; r < rows; r++) for (var q = 0; q < cols; q++) { sg.drawImage(c, gap + q * (ow + gap), gap + r * (oh + gap)); sg.strokeStyle = '#ccc'; sg.strokeRect(gap + q * (ow + gap), gap + r * (oh + gap), ow, oh); } res.push(await canvasItem(S, (CN ? '6寸排版' : '4x6排版'), 'image/jpeg', 0.95, cols * rows + (CN ? ' 张' : ' 張'))); }
       return show(res); },
     rotate: async function () { var imgs = await images(), fs = files(), out = []; for (var i = 0; i < imgs.length; i++) { var im = imgs[i], a = +v('angle'), sw = a % 180 ? ih(im) : iw(im), sh = a % 180 ? iw(im) : ih(im), c = canvas(sw, sh), g = ctx(c); g.translate(sw / 2, sh / 2); g.rotate(a * Math.PI / 180); g.scale(v('fliph') ? -1 : 1, v('flipv') ? -1 : 1); g.drawImage(im, -iw(im) / 2, -ih(im) / 2); out.push(await canvasItem(c, fs[i].name + '_r', 'image/png')); } return show(out); },
@@ -110,6 +111,7 @@
   };
   // 依選項切換顯示區塊（data-show="id=value"）
   function toggle() { [].forEach.call(document.querySelectorAll('[data-show]'), function (el) { var p = el.getAttribute('data-show').split('='), ok = p[1].split('|').indexOf(String(v(p[0]))) >= 0; el.style.display = ok ? '' : 'none'; }); }
+  if (window.PhotoTasks) window.PhotoTasks({R, TOOL, $, v, show, images, files, blob, canvas, ctx, draw, iw, ih, K, u8});
   box.addEventListener('change', toggle); toggle();
   $('go').addEventListener('click', async function () { window.__out = null; window.__err = null; msg('…'); try { await R[TOOL](); } catch (e) { msg(T.err + (e.message || e)); window.__err = String(e.message || e); } });
   // 自動預覽：便宜的本機處理在選圖與調整選項時自動執行（防抖）；重型（AI／GIF／PDF）只顯示原圖，仍需按按鈕
@@ -117,8 +119,8 @@
   var ORIG = { removebg: 1, gif: 1, img2pdf: 1 };
   // 自動處理的工具不需要「開始處理」按鈕：隱藏（qr／base64 有需手動的模式，保留）
   if (AUTO[TOOL] && TOOL !== 'qr' && TOOL !== 'base64') { var gb = $('go'); if (gb) (gb.parentNode && gb.parentNode.tagName === 'P' && gb.parentNode.children.length === 1 ? gb.parentNode : gb).hidden = true; }
-  function previewOriginals() { var fs = files().filter(function (f) { return /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name); }); if (!fs.length) return; var out = $('out'); out.innerHTML = ''; $('outCard').hidden = false;
-    fs.slice(0, 30).forEach(function (f) { var d = document.createElement('div'), im = new Image(); d.className = 'outitem'; im.alt = ''; im.src = URL.createObjectURL(f); im.onerror = function () { d.innerHTML = '<p class="note">' + (/heic|heif/i.test(f.type + f.name) ? T.heic : f.name) + '</p>'; }; d.appendChild(im); var n = document.createElement('div'); n.className = 'note'; n.textContent = f.name + '｜' + kb(f.size); d.appendChild(n); out.appendChild(d); });
+  function previewOriginals() { var fs = files().filter(function (f) { return /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name); }); if (!fs.length) return; var out = $('out'); out.querySelectorAll('a[download][href^="blob:"]').forEach(function(a){URL.revokeObjectURL(a.href);}); out.innerHTML = ''; $('outCard').hidden = false;
+    fs.slice(0, 30).forEach(function (f) { var d = document.createElement('div'), im = new Image(); d.className = 'outitem'; im.alt = ''; im.src = URL.createObjectURL(f); im.onerror = function () { d.innerHTML = '<p class="note">' + (/heic|heif/i.test(f.type + f.name) ? T.heic : 'Invalid image') + '</p>'; }; d.appendChild(im); var n = document.createElement('div'); n.className = 'note'; n.textContent = f.name + '｜' + kb(f.size); d.appendChild(n); out.appendChild(d); });
     window.__preview = fs.length; }
   var busy = false, again = false, tmr = 0;
   async function autoRun() { if (window.__mzDrag) { clearTimeout(tmr); tmr = setTimeout(autoRun, 120); return; } if (busy) { again = true; return; } busy = true; try { do { again = false; if (TOOL === 'qr' && v('qmode') !== 'read') break; if (TOOL === 'base64' && v('bmode') === 'decode') break; if (!files().length) break; window.__err = null; await R[TOOL](); } while (again); } catch (e) { msg(T.err + (e.message || e)); window.__err = String(e.message || e); } busy = false; }

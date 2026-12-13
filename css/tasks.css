@@ -1,0 +1,22 @@
+.hero nav.jobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.7rem;margin:1rem 0}
+.hero .jobs a,.hero .jobs a:visited{position:relative;padding:.85rem 2.15rem .85rem 1rem;text-decoration:none;background:white;color:#17368d;text-align:left;border-radius:.82rem;box-shadow:0 4px 14px #18227a25}
+.hero .jobs a+a{background:#e2fbf1;color:#10594f}
+.jobs a::after{content:"→";position:absolute;top:50%;right:.8rem;transform:translateY(-50%);font-size:1.2rem}
+.jobs strong,.jobs span{display:block;color:inherit}.jobs span{font-size:.85rem}
+.jobs a:hover strong,.jobs a:focus-visible strong{text-decoration:underline}
+.task h2{margin-top:0;font-size:1.2rem;line-height:1.5}
+.task-links,.task-controls{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;margin:.65rem 0}
+.task-controls{justify-content:space-between}.task-controls label{margin:0}
+.task-links a,button.task-action,.stats-choice button{display:inline-block;width:auto;border-radius:.65rem;padding:.55rem .8rem;background:var(--accent-bg,#eef4ff);color:var(--brand,#1845aa);border:1px solid var(--ring,#add2fc);font-size:.9rem;text-decoration:none;font-weight:600}
+button.task-action,.stats-choice button{margin:.4rem .4rem .4rem 0}
+.stats-choice{padding:.7rem;text-align:center;font-size:.84rem}.stats-choice a{margin-right:.6rem}
+.hero .task-links a{color:#17368d;background:white}
+.task-links a:hover,button.task-action:hover{text-decoration:underline}
+#payCheck dl{display:grid;grid-template-columns:1fr auto;gap:.4rem .65rem;padding:1rem;border-radius:.7rem;background:var(--accent-bg);font-size:.94rem}
+#payCheck dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+#payCheck dt,#payCheck dd,.outitem .note{overflow-wrap:anywhere;min-width:0}
+@media(max-width:600px){
+#payCheck dl{font-size:.86rem;padding:.65rem;grid-template-columns:1fr 1fr}.hero nav.jobs{grid-template-columns:1fr}.hero .jobs a{padding:.6rem 1.9rem .6rem .75rem}
+.hero .dz small,.hero h1:first-child+p{display:block;font-size:.78rem;line-height:1.5;margin-top:.4rem}
+body main .hero nav.switch a,body main .hero nav.switch a:visited{font-size:clamp(.68rem,3.45vw,.9rem);gap:.18rem;padding-inline:.15rem}
+}
