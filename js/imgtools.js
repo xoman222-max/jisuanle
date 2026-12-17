@@ -69,10 +69,24 @@
       var s = e ? K.stripJpegMeta(d) : null, b = s ? new Blob([s], { type: 'image/jpeg' }) : await blob(flat(await loadImg(f)), 'image/png'); window.__exif = e;
       return show([{ name: base(f.name) + '_clean.' + ext(b.type), blob: b, note: CN ? '已移除元数据' : '已移除中繼資料' }], rows); },
     filters: async function () { var im = (await images())[0], c = flat(im), g = ctx(c), d = g.getImageData(0, 0, c.width, c.height); d.data.set(K.applyFilters(d.data, { brightness: v('br') / 100, contrast: v('ct') / 100, saturate: v('st') / 100, grayscale: v('gs') / 100, sepia: v('sp') / 100, invert: v('inv') })); g.putImageData(d, 0, 0); return show([await canvasItem(c, files()[0].name + '_filter', 'image/jpeg', 0.92)]); },
-    mosaic: async function () { var im = (await images())[0], c = flat(im), g = ctx(c), W = c.width, H = c.height, RG = mzRegions().map(function (q) { return { x: W * q.x / 100, y: H * q.y / 100, w: W * Math.min(q.w, 100 - q.x) / 100, h: H * Math.min(q.h, 100 - q.y) / 100 }; });
-      if (RG.length) { if (v('mode') === 'blur') { var t = canvas(W, H), tg = ctx(t); tg.filter = 'blur(' + Math.max(2, v('block') / 2) + 'px)'; tg.drawImage(c, 0, 0); if (tg.filter && tg.filter.indexOf('blur') === 0) { g.save(); g.beginPath(); RG.forEach(function (r) { g.rect(r.x, r.y, r.w, r.h); }); g.clip(); g.drawImage(t, 0, 0); g.restore(); } else { var d0 = g.getImageData(0, 0, W, H); RG.forEach(function (r) { d0.data.set(K.pixelate(d0.data, W, H, r, v('block'))); }); g.putImageData(d0, 0, 0); } }
+    mosaic: async function () { var file = files()[0], mode = v('mode'), stamp = mzVersion, im = (await images())[0], c = flat(im), g = ctx(c), W = c.width, H = c.height, RG = mzRegions().map(function (q) { return { x: W * q.x / 100, y: H * q.y / 100, w: W * Math.min(q.w, 100 - q.x) / 100, h: H * Math.min(q.h, 100 - q.y) / 100 }; });
+      if (mode === 'solid') {
+        // 整數邊界、不透明像素，避免半透明邊緣或把原像素帶入 PNG。
+        g.fillStyle = '#000000';
+        RG = RG.filter(function (r) { return r.w > 0 && r.h > 0; });
+        RG.forEach(function (r) {
+          var left = Math.floor(r.x), top = Math.floor(r.y);
+          var right = Math.min(W, Math.ceil(r.x + r.w)), bottom = Math.min(H, Math.ceil(r.y + r.h));
+          g.fillRect(left, top, right - left, bottom - top);
+        });
+      } else if (RG.length) { if (mode === 'blur') { var t = canvas(W, H), tg = ctx(t); tg.filter = 'blur(' + Math.max(2, v('block') / 2) + 'px)'; tg.drawImage(c, 0, 0); if (tg.filter && tg.filter.indexOf('blur') === 0) { g.save(); g.beginPath(); RG.forEach(function (r) { g.rect(r.x, r.y, r.w, r.h); }); g.clip(); g.drawImage(t, 0, 0); g.restore(); } else { var d0 = g.getImageData(0, 0, W, H); RG.forEach(function (r) { d0.data.set(K.pixelate(d0.data, W, H, r, v('block'))); }); g.putImageData(d0, 0, 0); } }
       else { var d = g.getImageData(0, 0, W, H); RG.forEach(function (r) { d.data.set(K.pixelate(d.data, W, H, r, v('block') * Math.max(1, W / 800))); }); g.putImageData(d, 0, 0); } }
-      window.__mzCount = RG.length; var oo = $('out'); oo.style.minHeight = oo.offsetHeight + 'px'; await show([await canvasItem(c, files()[0].name + '_mosaic', 'image/jpeg', 0.92)]); mosaicUI(); },
+      var solid = mode === 'solid';
+      var item = await canvasItem(c, solid ? base(file.name) + '_redacted.png' : file.name + '_mosaic', solid ? 'image/png' : 'image/jpeg', 0.92);
+      if (stamp !== mzVersion) return;
+      window.__mzCount = RG.length; var oo = $('out'); oo.style.minHeight = oo.offsetHeight + 'px';
+      await show([item]); mosaicUI();
+      if (solid && !RG.length) { mzHideLinks(); msg('請先框住要遮蔽的區域，再下載。'); } },
     meme: async function () { var im = (await images())[0], c = flat(im); if (window.MemeX) { await window.MemeX.paint(c); return show([await canvasItem(c, files()[0].name + '_meme', 'image/jpeg', 0.92)]); } var g = ctx(c), fs = c.width * v('size') / 100; g.font = '900 ' + fs + 'px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = fs / 8; g.strokeStyle = v('stroke'); g.fillStyle = v('color');
       [[v('top'), fs * 1.1], [v('bottom'), c.height - fs * 0.35]].forEach(function (p) { if (!p[0]) return; g.textBaseline = 'alphabetic'; g.strokeText(p[0], c.width / 2, p[1], c.width * 0.95); g.fillText(p[0], c.width / 2, p[1], c.width * 0.95); });
       return show([await canvasItem(c, files()[0].name + '_meme', 'image/jpeg', 0.92)]); },
@@ -124,15 +138,24 @@
     window.__preview = fs.length; }
   var busy = false, again = false, tmr = 0;
   async function autoRun() { if (window.__mzDrag) { clearTimeout(tmr); tmr = setTimeout(autoRun, 120); return; } if (busy) { again = true; return; } busy = true; try { do { again = false; if (TOOL === 'qr' && v('qmode') !== 'read') break; if (TOOL === 'base64' && v('bmode') === 'decode') break; if (!files().length) break; window.__err = null; await R[TOOL](); } while (again); } catch (e) { msg(T.err + (e.message || e)); window.__err = String(e.message || e); } busy = false; }
-  function schedule(e) { if (e && e.target && e.target.id === 'files' && ORIG[TOOL]) { previewOriginals(); return; } if (!AUTO[TOOL]) return; if (e && e.target && /^(b64in|text)$/.test(e.target.id) && TOOL !== 'qr') return; clearTimeout(tmr); tmr = setTimeout(autoRun, e && e.target && e.target.id === 'files' ? 0 : 250); }
+  function schedule(e) { if (TOOL === 'mosaic') mzInvalidate(); if (e && e.target && e.target.id === 'files' && ORIG[TOOL]) { previewOriginals(); return; } if (!AUTO[TOOL]) return; if (e && e.target && /^(b64in|text)$/.test(e.target.id) && TOOL !== 'qr') return; clearTimeout(tmr); tmr = setTimeout(autoRun, e && e.target && e.target.id === 'files' ? 0 : 250); }
   box.addEventListener('change', schedule); box.addEventListener('input', schedule);
   // 馬賽克多區域：每次在預覽圖上拖曳新增一個區域；點選區域可選取（滑桿編輯選取的區域）；× 刪除、清除全部。框線只是覆蓋層，不會進入下載檔
-  var MZ = null, MZS = 0;
+  var MZ = null, MZS = 0, mzVersion = 0;
+  function mzHideLinks() {
+    $('out').querySelectorAll('a[download], a.fullsize').forEach(function (a) { a.hidden = true; a.style.display = 'none'; });
+  }
+  function mzInvalidate() {
+    mzVersion++;
+    var strength = $('mz-strength');
+    if (strength) { var solid = v('mode') === 'solid'; strength.hidden = solid; $('block').disabled = solid; }
+    mzHideLinks();
+  }
   var MZL = { en: ['Tip: drag on the image to add an area; tap an area to select it (sliders edit the selected one).', 'Clear all', 'Delete area'], es: ['Consejo: arrastra sobre la imagen para añadir una zona; toca una zona para seleccionarla (los controles editan la seleccionada).', 'Borrar todo', 'Eliminar zona'], id: ['Tips: seret di gambar untuk menambah area; ketuk area untuk memilihnya (slider mengubah area terpilih).', 'Hapus semua', 'Hapus area'], ja: ['ヒント：画像上をドラッグで範囲を追加、範囲をタップで選択（スライダーは選択中の範囲を編集）。', 'すべてクリア', '範囲を削除'], ko: ['팁: 이미지 위를 드래그해 영역을 추가하고, 영역을 탭해 선택하세요(슬라이더는 선택한 영역을 편집).', '모두 지우기', '영역 삭제'], th: ['เคล็ดลับ: ลากบนรูปเพื่อเพิ่มพื้นที่ แตะพื้นที่เพื่อเลือก (แถบเลื่อนจะแก้พื้นที่ที่เลือก)', 'ล้างทั้งหมด', 'ลบพื้นที่'], vi: ['Mẹo: kéo trên ảnh để thêm vùng; chạm vào vùng để chọn (thanh trượt chỉnh vùng đang chọn).', 'Xóa tất cả', 'Xóa vùng'] };
   var mzT = MZL[document.documentElement.lang.slice(0, 2)] || (CN ? ['提示：在图片上拖曳可新增打码区域；点选区域可选取（滑杆调整选取的区域）。', '清除全部', '删除区域'] : ['提示：在圖片上拖曳可新增打碼區域；點選區域可選取（滑桿調整選取的區域）。', '清除全部', '刪除區域']);
   function mzRegions() { if (!MZ) MZ = [{ x: v('x'), y: v('y'), w: v('w'), h: v('h') }]; window.__mzRegions = MZ; return MZ; }
   function mzSliders(q) { [['x', q.x], ['y', q.y], ['w', q.w], ['h', q.h]].forEach(function (a) { var el = $(a[0]); el.value = Math.round(a[1]); var o = $(a[0] + '_v'); if (o) o.value = el.value; }); }
-  function mzRerun() { clearTimeout(tmr); tmr = setTimeout(autoRun, 50); }
+  function mzRerun() { mzInvalidate(); clearTimeout(tmr); tmr = setTimeout(autoRun, 50); }
   function mzDraw() { var wrap = $('out').querySelector('.mz-wrap'); if (!wrap) return; [].slice.call(wrap.querySelectorAll('.mz-rect')).forEach(function (e) { e.remove(); });
     MZ.forEach(function (q, i) { var sel = i === MZS, r = document.createElement('div'); r.className = 'mz-rect' + (sel ? ' mz-sel' : ''); r.style.cssText = 'position:absolute;pointer-events:none;border-radius:2px;' + (sel ? 'border:3px dashed #ef4444;outline:2px dashed #fff;outline-offset:-5px;box-shadow:0 0 0 1px rgba(0,0,0,.4)' : 'border:2px dashed #fff;outline:1px dashed #ef4444;outline-offset:-3px;opacity:.85');
       r.style.left = q.x + '%'; r.style.top = q.y + '%'; r.style.width = Math.min(q.w, 100 - q.x) + '%'; r.style.height = Math.min(q.h, 100 - q.y) + '%';
