@@ -64,23 +64,70 @@
     out.sort(function(a,b){return b.len-a.len || a.leave.length-b.leave.length || a.from-b.from;});
     return out.slice(0,top || 5);
   }
-  var api = { H: H, days: days, blocks: blocks, best: best, bestAround: bestAround, md: md, mdShort: mdShort };
+  // RFC 5545: date-only DTSTART, exclusive DTEND, UTF-8 byte-wise line folding.
+  function icsText(value) {
+    return String(value).replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,');
+  }
+  function foldIcs(line) {
+    var encoder = new TextEncoder(), rows = [], row = '', bytes = 0;
+    for (var ch of line) {
+      var n = encoder.encode(ch).length;
+      if (bytes + n > 75) { rows.push(row); row = ' '; bytes = 1; }
+      row += ch; bytes += n;
+    }
+    rows.push(row);
+    return rows.join('\r\n');
+  }
+  function planToICS(plan, now) {
+    if (!plan || !Number.isInteger(plan.from) || !Number.isInteger(plan.to) ||
+        plan.from < 0 || plan.to >= days.length || plan.from > plan.to || !Array.isArray(plan.leave) ||
+        plan.len !== plan.to - plan.from + 1) throw new Error('無效的請假方案');
+    var leave = [];
+    for (var i = plan.from; i <= plan.to; i++) if (!days[i].off) leave.push(i);
+    if (leave.length > 10 || leave.length !== plan.leave.length ||
+        !leave.every(function(v, j) { return v === plan.leave[j]; })) throw new Error('無效的請假日期');
+    if (!days.slice(plan.from, plan.to + 1).some(function(d) { return d.name || d.key >= '2028-01-01'; })) throw new Error('不包含官方假日');
+    var date = function(t) { return key(t).replace(/-/g, ''); };
+    var start = date(days[plan.from].t), end = date(days[plan.to].t + DAY);
+    var stamp = (now || new Date()).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+    var summary = '連休 ' + plan.len + ' 天｜請假規劃（未核准）';
+    var description = '規劃期間：' + days[plan.from].key + ' 至 ' + days[plan.to].key +
+      '\n需請假 ' + leave.length + ' 天：' + (leave.length ? leave.map(function(i){return days[i].key;}).join('、') : '不用請假') +
+      '\n本事件僅供個人規劃，並非已核准假單；依公司規定確認。\n來源：https://jisuanle.com/holiday-2027/';
+    return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//jisuanle.com//Holiday Plan//ZH-TW','CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT','UID:holiday27-' + start + '-' + end + '@jisuanle.com','DTSTAMP:' + stamp,
+      'DTSTART;VALUE=DATE:' + start,'DTEND;VALUE=DATE:' + end,'SUMMARY:' + icsText(summary),
+      'DESCRIPTION:' + icsText(description),'STATUS:TENTATIVE','TRANSP:TRANSPARENT','END:VEVENT','END:VCALENDAR'].map(foldIcs).join('\r\n') + '\r\n';
+  }
+  var api = { H: H, days: days, blocks: blocks, best: best, bestAround: bestAround, md: md, mdShort: mdShort, planToICS: planToICS };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.HOLI27 = api;
 
   var form = document.querySelector('form[data-tool2="holiday27"]'); if (!form) return;
   var out = document.getElementById('result'), sel = document.getElementById('leaveN'), target = document.getElementById('holidayTarget');
   function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+  var currentPlans = [];
   function render() {
     var n = parseInt(sel.value, 10); if (isNaN(n) || n < 0) n = 0;
     var holiday = target ? target.value : '', list = holiday ? bestAround(n, holiday, 5) : best(n, 5), html = '';
+    currentPlans = list;
     if (!list.length) { out.innerHTML = '<p class="note">請 ' + n + ' 天假，找不到比原本更長的連休。</p>'; return; }
     html += '<div>' + (holiday ? ('指定假日：' + esc(H[holiday]) + '；') : '') + '最多請 ' + n + ' 天假，最長可連休</div><div class="big">' + list[0].len + ' 天</div>';
-    html += '<div class="scroll"><table><thead><tr><th>連休期間</th><th>連休天數</th><th>要請的假</th></tr></thead><tbody>' + list.map(function (c) {
-      return '<tr><td>' + md(c.from) + ' – ' + md(c.to) + '</td><td>' + c.len + ' 天</td><td>' + (c.leave.length ? c.leave.length + ' 天：' + c.leave.map(mdShort).join('、') : '不用請假') + '</td></tr>';
-    }).join('') + '</tbody></table></div><p class="note">' + (holiday ? '列出指定假日最多 5 種方案，日期可能重疊，擇一即可。' : '只列互不重疊的前 5 組；') + '「請假」只會用到平日，週末與放假日不用請。以政府機關辦公日曆為準，公司另有規定時請以公司為準。</p>';
+    html += '<div class="scroll"><table><thead><tr><th>連休期間</th><th>連休天數</th><th>要請的假</th><th>日曆</th></tr></thead><tbody>' + list.map(function (c, index) {
+      return '<tr><td>' + md(c.from) + ' – ' + md(c.to) + '</td><td>' + c.len + ' 天</td><td>' + (c.leave.length ? c.leave.length + ' 天：' + c.leave.map(mdShort).join('、') : '不用請假') + '</td><td><button type="button" data-holiday-ics="' + index + '">下載 ICS</button></td></tr>';
+    }).join('') + '</tbody></table></div><p class="note">' + (holiday ? '列出指定假日最多 5 種方案，日期可能重疊，擇一即可。' : '只列互不重疊的前 5 組；') + '「請假」只會用到平日，週末與放假日不用請。以政府機關辦公日曆為準，公司另有規定時請以公司為準。</p><p class="note">下載 ICS 可手動匯入個人行事曆；只下載選定的一個方案，檔案標記為全天、暫定、不佔用時間，並列出需請假的日期。避免重複匯入；下載不會替你請假或寫入日曆。</p>';
     out.innerHTML = html;
   }
+  out.addEventListener('click', function(e) {
+    var button = e.target.closest && e.target.closest('button[data-holiday-ics]');
+    if (!button || !out.contains(button)) return;
+    var plan = currentPlans[Number(button.getAttribute('data-holiday-ics'))]; if (!plan) return;
+    var url = URL.createObjectURL(new Blob([planToICS(plan)], {type:'text/calendar;charset=utf-8'}));
+    var a = document.createElement('a');
+    a.href = url; a.download = 'holiday-plan-' + days[plan.from].key + '-' + days[plan.to].key + '.ics';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url);}, 1000);
+  });
   form.addEventListener('input', render); form.addEventListener('change', render); form.addEventListener('submit', function (e) { e.preventDefault(); render(); });
   render();
 })(this);
