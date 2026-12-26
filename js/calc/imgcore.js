@@ -53,16 +53,23 @@
     if (out.GPS && out.GPS[2] && out.GPS[4]) { var dms = function (a) { return a[0] + a[1] / 60 + a[2] / 3600; }; out.GPSLatitude = dms(out.GPS[2]) * (out.GPS[1] === 'S' ? -1 : 1); out.GPSLongitude = dms(out.GPS[4]) * (out.GPS[3] === 'W' ? -1 : 1); }
     delete out.GPS; return out;
   }
-  // 移除 JPEG 的 APP1–APP15 與 COM 區段（無損，保留 APP0/JFIF）
+  // 移除 JPEG 私人中繼資料；不重編碼，保留 APP0/JFIF 與必要顯示方位。
   function stripJpegMeta(u8) {
     if (u8[0] !== 0xFF || u8[1] !== 0xD8) return null;
-    var keep = [u8.subarray(0, 2)], p = 2;
+    var keep = [u8.subarray(0, 2)], p = 2, orientation, wroteOrientation = false;
+    // Never copy the original EXIF payload. Build a minimal, nonpersonal orientation tag.
+    try { var meta = parseExif(u8); orientation = meta && meta.Orientation; } catch (_) { orientation = undefined; }
+    var preserve = Number.isInteger(orientation) && orientation >= 2 && orientation <= 8;
     while (p + 4 <= u8.length) {
       if (u8[p] !== 0xFF) return null;
       var m = u8[p + 1];
       if (m === 0xDA) { keep.push(u8.subarray(p)); break; }
       var len = (u8[p + 2] << 8) | u8[p + 3];
-      if (!((m >= 0xE1 && m <= 0xEF) || m === 0xFE)) keep.push(u8.subarray(p, p + 2 + len));
+      if (preserve && !wroteOrientation && m === 0xE1 && len >= 8 && u8[p+4] === 0x45 && u8[p+5] === 0x78 && u8[p+6] === 0x69 && u8[p+7] === 0x66 && u8[p+8] === 0 && u8[p+9] === 0) {
+        // APP1 / Exif / little-endian TIFF / one SHORT entry (0x0112), no next IFD.
+        keep.push(new Uint8Array([255,225,0,34,69,120,105,102,0,0,73,73,42,0,8,0,0,0,1,0,18,1,3,0,1,0,0,0,orientation,0,0,0,0,0,0,0]));
+        wroteOrientation = true;
+      } else if (!((m >= 0xE1 && m <= 0xEF) || m === 0xFE)) keep.push(u8.subarray(p, p + 2 + len));
       p += 2 + len;
     }
     return concat(keep);
