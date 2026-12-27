@@ -13,7 +13,13 @@
     var x = parse(a), y = parse(b); if (x === null || y === null || y < x) return null;
     var A = new Date(x), B = new Date(y);
     var yy = B.getUTCFullYear() - A.getUTCFullYear(), mm = B.getUTCMonth() - A.getUTCMonth(), dd = B.getUTCDate() - A.getUTCDate();
-    if (dd < 0) { mm--; dd += new Date(Date.UTC(B.getUTCFullYear(), B.getUTCMonth(), 0)).getUTCDate(); }
+    // Keep the existing complete-month/year convention (including service/age thresholds).
+    // If the preceding month is shorter, use its last day as the month anchor.
+    if (dd < 0) {
+      mm--;
+      var last = new Date(Date.UTC(B.getUTCFullYear(), B.getUTCMonth(), 0)).getUTCDate();
+      dd = B.getUTCDate() + last - Math.min(A.getUTCDate(), last);
+    }
     if (mm < 0) { yy--; mm += 12; }
     return { years: yy, months: mm, days: dd, totalDays: Math.round((y - x) / 864e5) };
   }
