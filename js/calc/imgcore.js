@@ -6,8 +6,20 @@
   function crc32(u8) { var c = 0xFFFFFFFF; for (var i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
   function makeZip(files) {
     var parts = [], central = [], off = 0;
+    // Preserve unique original names; suffix collisions before the extension.
+    // Case-insensitive/NFC comparison also protects common desktop extractors.
+    var key = function (n) { return n.normalize('NFC').toLowerCase(); };
+    var reserved = new Set(files.map(function (f) { return key(f.name); })), used = new Set();
     files.forEach(function (f) {
-      var name = enc(f.name), d = f.data, crc = crc32(d), h = new DataView(new ArrayBuffer(30));
+      var filename = f.name, k = key(filename);
+      if (used.has(k)) {
+        var dot = filename.lastIndexOf('.'), slash = Math.max(filename.lastIndexOf('/'), filename.lastIndexOf('\\'));
+        var stem = dot > slash + 1 ? filename.slice(0, dot) : filename, ext = dot > slash + 1 ? filename.slice(dot) : '';
+        var n = 2;
+        do { filename = stem + '_' + n++ + ext; k = key(filename); } while (reserved.has(k) || used.has(k));
+      }
+      used.add(k);
+      var name = enc(filename), d = f.data, crc = crc32(d), h = new DataView(new ArrayBuffer(30));
       h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
       h.setUint32(14, crc, true); h.setUint32(18, d.length, true); h.setUint32(22, d.length, true); h.setUint16(26, name.length, true);
       var c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
