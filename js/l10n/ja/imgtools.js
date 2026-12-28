@@ -14,7 +14,27 @@
   function files() { return window.__testFiles || [].slice.call(($('files') || {}).files || []); }
   function loadImg(f) { return new Promise(function (ok, no) { var im = new Image(); im.onload = function () { URL.revokeObjectURL(im.src); ok(im); }; im.onerror = function () { URL.revokeObjectURL(im.src); no(new Error(/heic|heif/i.test(f.type + f.name) ? T.heic : (f.name || 'image') + ' ✕')); }; im.src = URL.createObjectURL(f); }); }
   function images() { var fs = files(); if (!fs.length) throw new Error(T.pick); return Promise.all(fs.map(loadImg)); }
-  function blob(c, type, q) { return new Promise(function (ok) { c.toBlob(ok, type || 'image/png', q); }); }
+  // Fixed-mm crop and print sheets declare their real pixel density without re-encoding.
+  async function printJpegDensity(b, dpi) {
+    if (!b || b.type !== 'image/jpeg') return b;
+    var d = new Uint8Array(await b.arrayBuffer());
+    if (d.length < 4 || d[0] !== 255 || d[1] !== 216) throw new Error('JPEG');
+    for (var j = 2; j + 4 <= d.length;) {
+      if (d[j] !== 255) break;
+      var m = d[j + 1], n = d[j + 2] * 256 + d[j + 3];
+      if (m === 218 || m === 217 || n < 2 || j + 2 + n > d.length) break;
+      if (m === 224 && n >= 16 && d[j+4] === 74 && d[j+5] === 70 && d[j+6] === 73 && d[j+7] === 70 && d[j+8] === 0) {
+        d[j+11] = 1; d[j+12] = dpi >> 8; d[j+13] = dpi & 255;
+        d[j+14] = dpi >> 8; d[j+15] = dpi & 255;
+        return new Blob([d], { type: b.type });
+      }
+      j += 2 + n;
+    }
+    // Canvas encoders without JFIF get a minimal APP0 segment immediately after SOI.
+    var app0 = new Uint8Array([255,224,0,16,74,70,73,70,0,1,1,1,dpi>>8,dpi&255,dpi>>8,dpi&255,0,0]);
+    return new Blob([d.subarray(0,2),app0,d.subarray(2)], { type: b.type });
+  }
+  function blob(c, type, q) { return new Promise(function (ok) { c.toBlob(ok, type || 'image/png', q); }).then(function (b) { return c.printDpi === 300 ? printJpegDensity(b,300) : b; }); }
   function u8(b) { return b.arrayBuffer().then(function (a) { return new Uint8Array(a); }); }
   var base = function (n) { return (n || 'image').replace(/\.[^.]+$/, ''); };
   var ext = function (t) { return { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'application/pdf': 'pdf', 'application/zip': 'zip', 'image/x-icon': 'ico' }[t] || 'bin'; };
@@ -41,9 +61,10 @@
     resize: async function () { var imgs = await images(), fs = files(), p = v('preset'), w, h, out = []; for (var i = 0; i < imgs.length; i++) { var im = imgs[i]; if (p === 'custom' || p === 'percent') { if (p === 'percent') { w = iw(im) * v('pct') / 100; h = ih(im) * v('pct') / 100; } else { w = v('w') || 0; h = v('h') || 0; if (!w && !h) throw new Error('W/H'); if (!w) w = iw(im) * h / ih(im); if (!h) h = ih(im) * w / iw(im); } } else { var a = p.split('x'); w = +a[0]; h = +a[1]; } out.push(await canvasItem(draw(im, w, h, p === 'percent' ? 'stretch' : v('fit')), fs[i].name + '_' + Math.round(w) + 'x' + Math.round(h), 'image/' + (v('format') || 'png'), 0.92)); } return show(out); },
     crop: async function () { var im = (await images())[0], p = v('preset').split(':'), ratio, ow, oh; if (p[0] === 'mm') { ow = K.mmToPx(+p[1]); oh = K.mmToPx(+p[2]); ratio = ow / oh; } else if (p[0] === 'free') { ratio = (v('rw') || 1) / (v('rh') || 1); } else { ratio = +p[1] / +p[2]; }
       var b = K.cropBox(iw(im), ih(im), ratio, v('zoom'), v('ox') / 100, v('oy') / 100); if (!ow) { ow = b.w; oh = b.h; } var c = canvas(ow, oh), g = ctx(c); g.fillStyle = '#fff'; g.fillRect(0, 0, ow, oh); g.drawImage(im, b.x, b.y, b.w, b.h, 0, 0, ow, oh);
+      if(p[0] === 'mm') c.printDpi = 300;
       var res = [await canvasItem(c, files()[0].name + '_crop', 'image/jpeg', 0.95, p[0] === 'mm' ? p[1] + '×' + p[2] + ' mm @300dpi' : '')];
       if(window.PhotoTasks) await window.PhotoTasks.crop(res[0],c);
-      if (p[0] === 'mm' && v('sheet')) { var S = canvas(K.mmToPx(152.4), K.mmToPx(101.6)), sg = ctx(S), gap = K.mmToPx(2), cols = Math.floor((S.width + gap) / (ow + gap)), rows = Math.floor((S.height + gap) / (oh + gap)); sg.fillStyle = '#fff'; sg.fillRect(0, 0, S.width, S.height); for (var r = 0; r < rows; r++) for (var q = 0; q < cols; q++) { sg.drawImage(c, gap + q * (ow + gap), gap + r * (oh + gap)); sg.strokeStyle = '#ccc'; sg.strokeRect(gap + q * (ow + gap), gap + r * (oh + gap), ow, oh); } res.push(await canvasItem(S, (CN ? '6印刷用シート' : '4x6印刷用シート'), 'image/jpeg', 0.95, cols * rows + (CN ? ' 张' : ' 枚'))); }
+      if (p[0] === 'mm' && v('sheet')) { var S = canvas(K.mmToPx(152.4), K.mmToPx(101.6)), sg = ctx(S), gap = K.mmToPx(2), cols = Math.floor((S.width + gap) / (ow + gap)), rows = Math.floor((S.height + gap) / (oh + gap)); sg.fillStyle = '#fff'; sg.fillRect(0, 0, S.width, S.height); for (var r = 0; r < rows; r++) for (var q = 0; q < cols; q++) { sg.drawImage(c, gap + q * (ow + gap), gap + r * (oh + gap)); sg.strokeStyle = '#ccc'; sg.strokeRect(gap + q * (ow + gap), gap + r * (oh + gap), ow, oh); } S.printDpi = 300; res.push(await canvasItem(S, (CN ? '6印刷用シート' : '4x6印刷用シート'), 'image/jpeg', 0.95, cols * rows + (CN ? ' 张' : ' 枚'))); }
       return show(res); },
     rotate: async function () { var imgs = await images(), fs = files(), out = []; for (var i = 0; i < imgs.length; i++) { var im = imgs[i], a = +v('angle'), sw = a % 180 ? ih(im) : iw(im), sh = a % 180 ? iw(im) : ih(im), c = canvas(sw, sh), g = ctx(c); g.translate(sw / 2, sh / 2); g.rotate(a * Math.PI / 180); g.scale(v('fliph') ? -1 : 1, v('flipv') ? -1 : 1); g.drawImage(im, -iw(im) / 2, -ih(im) / 2); out.push(await canvasItem(c, fs[i].name + '_r', 'image/png')); } return show(out); },
     removebg: async function () {
