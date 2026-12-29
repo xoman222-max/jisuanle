@@ -23,12 +23,14 @@
     var net = principal - (fee || 0);
     if (!(net > 0) || !(payment > 0) || !(n > 0)) return null;
     if (payment * n < net) return null;
-    if (Math.abs(payment * n - net) < 1e-9) return { monthly: 0, apr: 0, totalInterest: 0 };
+    // totalInterest excludes the upfront fee: both UI callers add it once to display total cost.
+    var interestOnly = payment * n - principal;
+    if (Math.abs(payment * n - net) < 1e-9) return { monthly: 0, apr: 0, effective: 0, totalInterest: interestOnly };
     var pv = function (r) { return payment * (1 - Math.pow(1 + r, -n)) / r; };
     var lo = 1e-9, hi = 1;
     for (var k = 0; k < 200; k++) { var mid = (lo + hi) / 2; if (pv(mid) > net) lo = mid; else hi = mid; }
     var r = (lo + hi) / 2;
-    return { monthly: r, apr: r * 12 * 100, effective: (Math.pow(1 + r, 12) - 1) * 100, totalInterest: payment * n - net };
+    return { monthly: r, apr: r * 12 * 100, effective: (Math.pow(1 + r, 12) - 1) * 100, totalInterest: interestOnly };
   }
   // 存款/複利：principal, annualRate %, years, freq 每年複利次數(0=單利), monthly 每月定期投入
   function deposit(o) {
