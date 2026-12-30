@@ -324,7 +324,7 @@ async function invoice(request, env, ctx) {
 }
 
 // ---------- 首頁依瀏覽器語言自動導向（只限根目錄 /，第一次造訪、無 jsl_lang cookie、非機器人） ----------
-const LANG_EDS = ['en', 'ja', 'ko', 'vi', 'th', 'id', 'es'];
+const LANG_EDS = ['en', 'ja', 'ko'];
 const LANG_BOT = /bot|crawl|spider|slurp|facebookexternalhit|preview|headless|lighthouse|pagespeed|monitor|curl|wget|python|httpclient|java\/|go-http|axios|node-fetch|scrapy|embedly|whatsapp|telegram|discord|line\//i;
 export function pickEdition(al) {
   const items = String(al || '').split(',').map((p, i) => { const [tag, ...ps] = p.trim().split(';'); const q = ps.map(x => x.trim()).find(x => x.startsWith('q=')); return { tag: tag.trim().toLowerCase(), q: q ? Number(q.slice(2)) : 1, i }; })

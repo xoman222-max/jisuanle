@@ -9,3 +9,17 @@
 /tool/removebg /image/removebg/ 301
 /tool/removebg/* /image/removebg/ 301
 # 註：www.jisuanle.com → jisuanle.com 屬於網域層級轉址，請在 Cloudflare「規則 → 重新導向規則」設定（見 DEPLOY-CLOUDFLARE.md）
+
+# 已下架的語系保留原工具路徑，轉往對應英文頁。
+/vi /en/ 301
+/vi/ /en/ 301
+/vi/* /en/:splat 301
+/th /en/ 301
+/th/ /en/ 301
+/th/* /en/:splat 301
+/id /en/ 301
+/id/ /en/ 301
+/id/* /en/:splat 301
+/es /en/ 301
+/es/ /en/ 301
+/es/* /en/:splat 301
