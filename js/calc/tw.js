@@ -7,6 +7,7 @@
     var last = list[list.length - 1]; if (cap) { for (k = list.length - 1; k >= 0; k--) if (list[k] <= cap) return list[k]; } return last;
   }
   function laborGrade(s, year) { return grade(R.params(year).laborGrades, s); }
+  function employmentGrade(s, year) { var P = R.params(year); return grade(P.employmentGrades || P.laborGrades, s); }
   function healthGrade(s, year) { return grade(R.params(year).healthGrades, s); }
   function pensionWage(s, year) { var P = R.params(year); return Math.min(grade(P.healthGrades, s), P.pensionMaxWage); }
   function occWage(s, year) { var P = R.params(year); return Math.min(grade(P.healthGrades, s), P.occMaxWage); }
@@ -16,12 +17,17 @@
     var P = R.params(year);
     dependents = Math.max(0, Math.min(P.healthMaxDependents, Math.floor(dependents || 0)));
     selfRate = Math.max(0, Math.min(6, selfRate || 0));
-    var lg = laborGrade(salary, year), hg = healthGrade(salary, year), pw = pensionWage(salary, year), ow = occWage(salary, year);
-    var part = function (share) { return round(lg * P.laborRateOrdinary * share) + round(lg * P.laborRateEmployment * share); };
+    var lg = laborGrade(salary, year), eg = employmentGrade(salary, year), hg = healthGrade(salary, year), pw = pensionWage(salary, year), ow = occWage(salary, year);
+    var ordinary = {}, employment = {}, combined = {};
+    ['employee', 'employer', 'gov'].forEach(function (k) {
+      ordinary[k] = round(lg * P.laborRateOrdinary * P.laborShare[k]);
+      employment[k] = round(eg * P.laborRateEmployment * P.laborShare[k]);
+      combined[k] = ordinary[k] + employment[k];
+    });
     var hPer = round(hg * P.healthRate * P.healthShare.employee);
     var res = {
-      laborGrade: lg, healthGrade: hg, pensionWage: pw,
-      labor: { employee: part(P.laborShare.employee), employer: part(P.laborShare.employer), gov: part(P.laborShare.gov) },
+      laborGrade: lg, employmentGrade: eg, healthGrade: hg, pensionWage: pw,
+      labor: combined, laborOrdinary: ordinary, employment: employment,
       health: { employee: hPer * (1 + dependents), employer: round(hg * P.healthRate * P.healthShare.employer * (1 + P.healthAvgDependents)), gov: round(hg * P.healthRate * P.healthShare.gov * (1 + P.healthAvgDependents)) },
       occ: round(ow * P.occRate),
       pension: { employer: round(pw * P.pensionEmployerRate), self: round(pw * selfRate / 100) }
@@ -94,7 +100,7 @@
     var payMonths = (o.payoutYears || 24) * 12, monthly = r === 0 ? bal / payMonths : bal * r / (1 - Math.pow(1 + r, -payMonths));
     return { balance: bal, contributed: contrib, monthly: monthly };
   }
-  var api = { laborGrade: laborGrade, healthGrade: healthGrade, pensionWage: pensionWage, insuranceTW: insurance, takeHomeTW: takeHome, incomeTaxTW: incomeTax,
+  var api = { laborGrade: laborGrade, employmentGrade: employmentGrade, healthGrade: healthGrade, pensionWage: pensionWage, insuranceTW: insurance, takeHomeTW: takeHome, incomeTaxTW: incomeTax,
     hourlyWageTW: hourlyWage, overtimeTW: overtime, annualLeaveTW: annualLeaveTW, severanceTW: severance, pensionProjectionTW: pensionProjection };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else { root.Calc = root.Calc || {}; for (var k in api) root.Calc[k] = api[k]; }

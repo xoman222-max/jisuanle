@@ -27,8 +27,8 @@
       const calc=(pay,dep)=>window.Calc.takeHomeTW(pay,dep,num('self'),num('yr'));
       const a=calc(salary,num('dep'));
       if(!a)return;
-      rows.push(['勞就保／健保投保級距',fmt(a.laborGrade)+' ／ '+money(a.healthGrade)],
-        ['勞就保自付',money(a.labor.employee)],['健保自付（含眷屬）',money(a.health.employee)],['勞退自提',money(a.pension.self)]);
+      rows.push(['勞保／就保／健保投保級距',fmt(a.laborGrade)+' ／ '+fmt(a.employmentGrade)+' ／ '+money(a.healthGrade)],
+        ['勞保（普通事故）自付',money(a.laborOrdinary.employee)],['就保自付',money(a.employment.employee)],['健保自付（含眷屬）',money(a.health.employee)],['勞退自提',money(a.pension.self)]);
       if(el('bankPay')){
         rows.push(['試算實領',money(a.net)]);
         if(el('bankPay').value!==''&&num('bankPay')>=0)rows.push(['實際入帳比試算',diff(num('bankPay')-a.net)]);
