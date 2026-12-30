@@ -7,7 +7,7 @@
   }
   function fmt(t) { return new Date(t).toISOString().slice(0, 10); }
   function daysBetween(a, b) { var x = parse(a), y = parse(b); if (x === null || y === null) return null; return Math.round((y - x) / 864e5); }
-  function addDays(a, n) { var x = parse(a); if (x === null || !isFinite(n)) return null; return fmt(x + n * 864e5); }
+  function addDays(a, n) { var x = parse(a); if (x === null || !Number.isSafeInteger(n)) return null; var t = x + n * 864e5, y = new Date(t).getUTCFullYear(); if (!Number.isFinite(y) || y < 100 || y > 9999) return null; return fmt(t); }
   // 完整年月日差（from <= to）
   function ymd(a, b) {
     var x = parse(a), y = parse(b); if (x === null || y === null || y < x) return null;
