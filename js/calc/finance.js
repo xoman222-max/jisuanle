@@ -20,15 +20,20 @@
   }
   // 由每期付款反推年利率(APR)：實拿金額 = principal - fee，n 期，每期 payment
   function aprFromInstallments(principal, payment, n, fee) {
-    var net = principal - (fee || 0);
-    if (!(net > 0) || !(payment > 0) || !(n > 0)) return null;
-    if (payment * n < net) return null;
-    // totalInterest excludes the upfront fee: both UI callers add it once to display total cost.
-    var interestOnly = payment * n - principal;
-    if (Math.abs(payment * n - net) < 1e-9) return { monthly: 0, apr: 0, effective: 0, totalInterest: interestOnly };
-    var pv = function (r) { return payment * (1 - Math.pow(1 + r, -n)) / r; };
-    var lo = 1e-9, hi = 1;
-    for (var k = 0; k < 200; k++) { var mid = (lo + hi) / 2; if (pv(mid) > net) lo = mid; else hi = mid; }
+    if (fee == null) fee = 0;
+    if (![principal, payment, n, fee].every(Number.isFinite) || principal <= 0 || payment <= 0 ||
+        !Number.isInteger(n) || n < 1 || n > 600 || fee < 0 || fee >= principal) return null;
+    var net = principal - fee, paid = payment * n;
+    if (!Number.isFinite(paid) || paid < net) return null;
+    // The upfront fee is added once by the caller.
+    var interestOnly = paid - principal;
+    if (paid === net) return { monthly: 0, apr: 0, effective: 0, totalInterest: interestOnly };
+    // Stable annuity present value, including rates close to zero.
+    var pv = function (r) { return r === 0 ? paid : payment * (-Math.expm1(-n * Math.log1p(r)) / r); };
+    // The supported monthly rate is at most 100%; never return a clipped rate.
+    if (pv(1) > net) return null;
+    var lo = 0, hi = 1;
+    for (var k = 0; k < 120; k++) { var mid = (lo + hi) / 2; if (pv(mid) > net) lo = mid; else hi = mid; }
     var r = (lo + hi) / 2;
     return { monthly: r, apr: r * 12 * 100, effective: (Math.pow(1 + r, 12) - 1) * 100, totalInterest: interestOnly };
   }
