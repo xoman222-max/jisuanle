@@ -85,10 +85,14 @@
   }
   // 資遣費新制：avgWage 平均工資, years/months/days 年資
   function severance(avgWage, years, months, days) {
-    if (!(avgWage > 0)) return null;
-    var y = (years || 0) + (months || 0) / 12 + (days || 0) / 365;
-    var m = Math.min(R.severanceMaxMonths, y * R.severancePerYear);
-    return { seniority: y, months: m, amount: round(avgWage * m) };
+    years = years == null ? 0 : years; months = months == null ? 0 : months; days = days == null ? 0 : days;
+    if (!Number.isFinite(avgWage) || avgWage <= 0 || ![years, months, days].every(Number.isInteger) || years < 0 || months < 0 || months > 11 || days < 0 || days > 30) return null;
+    // 勞動部畸零年資：完整年 + (月 + 日/30)/12；三十日基數，不以365除。
+    var units = years * 360 + months * 30 + days;
+    var y = units / 360, m = Math.min(R.severanceMaxMonths, y * R.severancePerYear);
+    // 保留分數到最後再四捨五入，避免先約略基數。
+    var amount = round(avgWage * Math.min(R.severanceMaxMonths * 720, units) / 720);
+    return { seniority: y, months: m, amount: amount };
   }
   // 勞退個人專戶推估
   function pensionProjection(o) {
