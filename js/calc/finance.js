@@ -63,22 +63,30 @@
   }
   // 提前還款（等額本息）：balance 剩餘本金, annualRate %, months 剩餘月數, prepay, mode 'shorten'|'reduce'
   function prepay(o) {
-    var i = o.annualRate / 100 / 12, B = o.balance, n = o.months, X = o.prepay;
-    if (!(B > 0) || !(n > 0) || !(X > 0) || X > B || i <= 0) return null;
-    var pmt = function (b, m) { return b * i * Math.pow(1 + i, m) / (Math.pow(1 + i, m) - 1); };
+    var rate = o.annualRate, B = o.balance, n = o.months, X = o.prepay;
+    if (![B, rate, n, X].every(Number.isFinite) || B <= 0 || rate <= 0 || X <= 0 || X > B ||
+        !Number.isInteger(n) || n < 1 || n > 480 || (o.mode !== 'shorten' && o.mode !== 'reduce')) return null;
+    var i = rate / 100 / 12;
+    var pmt = function (b, m) { return b * (i / -Math.expm1(-m * Math.log1p(i))); };
     var oldPay = pmt(B, n), oldInt = oldPay * n - B, nb = B - X;
+    if (![oldPay, oldInt, nb].every(Number.isFinite)) return null;
     if (nb === 0) return { oldPayment: oldPay, newPayment: 0, newMonths: 0, interestSaved: oldInt, oldInterest: oldInt, newInterest: 0 };
-    var newPay, newMonths;
-    if (o.mode === 'reduce') { newMonths = n; newPay = pmt(nb, n); }
+    var newPay, newMonths, newInt;
+    if (o.mode === 'reduce') { newMonths = n; newPay = pmt(nb, n); newInt = newPay * n - nb; }
     else {
-      newPay = oldPay;
-      newMonths = Math.ceil(-Math.log(1 - nb * i / oldPay) / Math.log(1 + i));
-      // 最後一期不足額，以精確利息計
+      // Walk monthly dues, bounded by the original term; the final installment may be smaller.
       var bal = nb, intSum = 0;
-      for (var k = 0; k < newMonths; k++) { var it = bal * i; intSum += it; bal = bal + it - Math.min(oldPay, bal + it); }
-      return { oldPayment: oldPay, newPayment: oldPay, newMonths: newMonths, oldInterest: oldInt, newInterest: intSum, interestSaved: oldInt - intSum };
+      newPay = Math.min(oldPay, nb + nb * i);
+      for (newMonths = 1; newMonths <= n; newMonths++) {
+        var it = bal * i, due = bal + it;
+        intSum += it;
+        if (![it, due, intSum].every(Number.isFinite)) return null;
+        if (newMonths === n || due - oldPay <= Math.max(1e-9, Math.abs(due) * 1e-12)) break;
+        bal = due - oldPay;
+      }
+      newInt = intSum;
     }
-    var newInt = newPay * newMonths - nb;
+    if (![newPay, newInt, oldInt - newInt].every(Number.isFinite)) return null;
     return { oldPayment: oldPay, newPayment: newPay, newMonths: newMonths, oldInterest: oldInt, newInterest: newInt, interestSaved: oldInt - newInt };
   }
   var api = { mortgage: mortgage, aprFromInstallments: aprFromInstallments, deposit: deposit, prepay: prepay, r2: r2 };
