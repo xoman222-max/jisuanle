@@ -3,16 +3,24 @@
   function r2(x) { return Math.round(x * 100) / 100; }
   // 房貸：principal 本金, annualRate %, years, graceYears 寬限期(只繳息), method 'equal'本息均攤 | 'principal'本金均攤
   function mortgage(o) {
-    var P = o.principal, i = o.annualRate / 100 / 12, n = Math.round(o.years * 12), g = Math.round((o.graceYears || 0) * 12);
-    if (!(P > 0) || !(n > 0) || g >= n || i < 0) return null;
+    var P = o.principal, rate = o.annualRate, years = o.years, grace = o.graceYears == null ? 0 : o.graceYears;
+    if (![P, rate, years, grace].every(Number.isFinite) || P <= 0 || rate < 0 || years <= 0 || grace < 0) return null;
+    var i = rate / 100 / 12, n = Math.round(years * 12), g = Math.round(grace * 12);
+    if (n < 1 || n > 480 || g >= n) return null;
     var rows = [], bal = P, totalInt = 0, m = n - g, pay;
+    // Stable annuity denominator even when the interest rate is very near zero.
+    var monthly = i === 0 ? P / m : P * (i / -Math.expm1(-m * Math.log1p(i)));
+    if (!Number.isFinite(monthly)) return null;
     for (var k = 1; k <= n; k++) {
       var interest = bal * i, princ;
       if (k <= g) { princ = 0; pay = interest; }
       else if (o.method === 'principal') { princ = P / m; pay = princ + interest; }
-      else { pay = i === 0 ? P / m : P * i * Math.pow(1 + i, m) / (Math.pow(1 + i, m) - 1); princ = pay - interest; }
+      else { pay = monthly; princ = pay - interest; }
+      // The last payment settles the remaining principal, including numerical residue.
+      if (k === n) { princ = bal; pay = princ + interest; }
       bal -= princ; if (Math.abs(bal) < 1e-6) bal = 0;
       totalInt += interest;
+      if (![pay, princ, interest, bal, totalInt, P + totalInt].every(Number.isFinite)) return null;
       rows.push({ month: k, payment: pay, principal: princ, interest: interest, balance: bal });
     }
     var after = rows[g] ? rows[g].payment : 0;
