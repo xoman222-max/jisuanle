@@ -47,17 +47,18 @@
   }
   // 存款/複利：principal, annualRate %, years, freq 每年複利次數(0=單利), monthly 每月定期投入
   function deposit(o) {
-    var P = o.principal || 0, r = o.annualRate / 100, t = o.years, f = o.freq, M = o.monthly || 0;
-    if (P < 0 || M < 0 || !(t > 0) || r < 0) return null;
-    var fv, contrib = P + M * Math.round(t * 12);
+    var P = o.principal == null ? 0 : o.principal, rate = o.annualRate, t = o.years, f = o.freq, M = o.monthly == null ? 0 : o.monthly;
+    if (![P, rate, t, f, M].every(Number.isFinite) || P < 0 || M < 0 || !(t > 0) || t > 80 || rate < 0 || [0, 1, 12].indexOf(f) < 0) return null;
+    var r = rate / 100, n = Math.round(t * 12), fv, contrib = P + M * n;
     if (!f) { // 單利
-      fv = P * (1 + r * t);
-      for (var k = 1; k <= Math.round(t * 12); k++) fv += M * (1 + r * (Math.round(t * 12) - k) / 12);
+      fv = P * (1 + r * t) + M * (n + r * n * (n - 1) / 24);
     } else {
-      fv = P * Math.pow(1 + r / f, f * t);
-      var im = Math.pow(1 + r / f, f / 12) - 1, n = Math.round(t * 12);
-      fv += im === 0 ? M * n : M * (Math.pow(1 + im, n) - 1) / im;
+      var logAnnual = f * Math.log1p(r / f), logMonthly = logAnnual / 12;
+      fv = P * Math.exp(logAnnual * t);
+      // Stable annuity factor for rates close to zero; deposits occur at month end.
+      fv += logMonthly === 0 ? M * n : M * (Math.expm1(n * logMonthly) / Math.expm1(logMonthly));
     }
+    if (![fv, contrib, fv - contrib].every(Number.isFinite)) return null;
     return { total: fv, contributed: contrib, interest: fv - contrib };
   }
   // 提前還款（等額本息）：balance 剩餘本金, annualRate %, months 剩餘月數, prepay, mode 'shorten'|'reduce'
