@@ -56,9 +56,12 @@
     var exemption = (people - elderly - kids) * T.exemption + elderly * T.exemption70 + kids * (T.exemptionChild || T.exemption);
     var std = o.married ? T.standardMarried : T.standard;
     var general = Math.max(std, o.itemized || 0);
-    var net = Math.max(0, gross - exemption - general);
+    var livingPerPerson = o.includeBasicLiving && R.taxBasicLiving ? R.taxBasicLiving[o.year || '115'] : undefined;
+    // 本工具沒有其他特別扣除額欄位；只比較已計免稅額、一般扣除額。薪資特扣不列比較。
+    var basicLiving = livingPerPerson == null ? null : Math.max(0, people * livingPerPerson - exemption - general);
+    var net = Math.max(0, gross - exemption - general - (basicLiving || 0));
     var b = bracketTax(net, T.brackets);
-    return { salaryIncome: salaryIncome, gross: gross, exemption: exemption, general: general, usedItemized: (o.itemized || 0) > std, net: net, tax: b.tax, rate: b.rate };
+    return { salaryIncome: salaryIncome, gross: gross, exemption: exemption, general: general, usedItemized: (o.itemized || 0) > std, basicLiving: basicLiving, livingPerPerson: livingPerPerson, net: net, tax: b.tax, rate: b.rate };
   }
   // 平日加班費：monthly 月薪, hours 加班時數(≤4)
   function hourlyWage(monthly) { return monthly / 240; }

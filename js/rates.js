@@ -33,6 +33,8 @@
     // 綜合所得稅（財政部公告）
     // 114年度(115年5月申報): https://gazette.nat.gov.tw/EG_FileManager/eguploadpub/eg030223/ch04/type3/gov30/num16/Eg.htm
     // 115年度(116年5月申報): https://gazette.nat.gov.tw/EG_FileManager/eguploadpub/eg031224/ch04/type3/gov30/num12/Eg.htm  as of 2026-10-10
+    // 基本生活費獨立公告：116年度尚無正式金額，不沿用115年度。
+    taxBasicLiving: { '114': 213000, '115': 220000 },
     tax: {
       '115': { exemption: 101000, exemption70: 151500, exemptionChild: 151500, standard: 136000, standardMarried: 272000, salaryDeduction: 227000,
         brackets: [[610000, 0.05, 0], [1380000, 0.12, 42700], [2770000, 0.20, 153100], [5190000, 0.30, 430100], [Infinity, 0.40, 949100]] },
