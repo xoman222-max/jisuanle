@@ -55,10 +55,30 @@
   function draw(img, w, h, fit) { var c = canvas(w, h), g = ctx(c), r = K.fitRect(iw(img), ih(img), c.width, c.height, fit || 'stretch'); if (fit === 'contain') { g.fillStyle = v('bg') || '#ffffff'; g.fillRect(0, 0, c.width, c.height); } g.drawImage(img, r.sx, r.sy, r.sw, r.sh, r.dx, r.dy, r.dw, r.dh); return c; }
   function loadScript(u) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = ROOT + u; s.onload = ok; s.onerror = function () { no(new Error('load ' + u)); }; document.head.appendChild(s); }); }
   var flat = function (img, bg) { var c = canvas(iw(img), ih(img)), g = ctx(c); if (bg) { g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); } g.drawImage(img, 0, 0); return c; };
+  var resizeEpoch = 0;
   var R = {
     compress: async function () { var imgs = await images(), fs = files(), out = []; for (var i = 0; i < imgs.length; i++) { var im = imgs[i], s = Math.min(1, (v('max') || 99999) / Math.max(iw(im), ih(im))), c = draw(im, iw(im) * s, ih(im) * s); var type = v('format'); if (type === 'image/jpeg') { var g = canvas(c.width, c.height), x = ctx(g); x.fillStyle = '#fff'; x.fillRect(0, 0, g.width, g.height); x.drawImage(c, 0, 0); c = g; } var it = await canvasItem(c, fs[i].name, type, v('q') / 100); it.note = kb(fs[i].size) + ' → ' + kb(it.blob.size) + '(' + Math.round((1 - it.blob.size / fs[i].size) * 100) + '%)'; out.push(it); } return show(out); },
     convert: async function () { var imgs = await images(), fs = files(), t = v('format'), out = []; for (var i = 0; i < imgs.length; i++) out.push(await canvasItem(flat(imgs[i], t === 'image/jpeg' ? v('bg') : null), fs[i].name, t, 0.92)); return show(out); },
-    resize: async function () { var imgs = await images(), fs = files(), p = v('preset'), w, h, out = []; for (var i = 0; i < imgs.length; i++) { var im = imgs[i]; if (p === 'custom' || p === 'percent') { if (p === 'percent') { w = iw(im) * v('pct') / 100; h = ih(im) * v('pct') / 100; } else { w = v('w') || 0; h = v('h') || 0; if (!w && !h) throw new Error('W/H'); if (!w) w = iw(im) * h / ih(im); if (!h) h = ih(im) * w / iw(im); } } else { var a = p.split('x'); w = +a[0]; h = +a[1]; } out.push(await canvasItem(draw(im, w, h, p === 'percent' ? 'stretch' : v('fit')), fs[i].name + '_' + Math.round(w) + 'x' + Math.round(h), 'image/' + (v('format') || 'png'), 0.92)); } return show(out); },
+    resize: async function () {
+      var revision = resizeEpoch, p = v('preset'), cw = v('w') || 0, ch = v('h') || 0, pct = v('pct'), fit = v('fit'), type = 'image/' + (v('format') || 'png'), fs = files(), w, h, out = [];
+      $('outCard').hidden = true; window.__out = null; window.__zip = null;
+      var errors = {en: ['Enter an integer width or height from 1 to 20000 px (leave the other blank or zero to keep the aspect ratio).', 'Enter a whole percentage from 1 to 400.'], ja: ['幅または高さに1〜20000の整数を入力してください（もう一方は空欄または0で縦横比を維持）。', '1〜400の整数のパーセントを入力してください。'], ko: ['너비 또는 높이에 1~20000 사이의 정수를 입력하세요 (다른 쪽은 비우거나 0을 입력하면 비율 유지).', '1~400 사이의 정수 비율을 입력하세요.']};
+      var e = errors[document.documentElement.lang.slice(0, 2)] || (CN ? ['请输入1至20000的整数宽度或高度（另一项留空或填0保持比例）。', '请输入1至400的整数百分比。'] : ['請輸入1至20000的整數寬度或高度（另一項留空或填0維持比例）。', '請輸入1至400的整數百分比。']);
+      if (p === 'custom' && (!$('w').validity.valid || !$('h').validity.valid || (!cw && !ch))) throw new Error(e[0]);
+      if (p === 'percent' && (!$('pct').validity.valid || !Number.isFinite(pct))) throw new Error(e[1]);
+      var imgs = await images();
+      for (var i = 0; i < imgs.length; i++) {
+        if (revision !== resizeEpoch) return;
+        var im = imgs[i];
+        if (p === 'percent') { w = iw(im) * pct / 100; h = ih(im) * pct / 100; }
+        else if (p === 'custom') { w = cw || iw(im) * ch / ih(im); h = ch || ih(im) * cw / iw(im); }
+        else { var a = p.split('x'); w = +a[0]; h = +a[1]; }
+        if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) throw new Error(e[0]);
+        var it = await canvasItem(draw(im, w, h, p === 'percent' ? 'stretch' : fit), fs[i].name, type, 0.92);
+        it.name = base(fs[i].name) + '_' + it.w + 'x' + it.h + '.' + ext(it.blob.type); out.push(it);
+      }
+      if (revision === resizeEpoch) return show(out);
+    },
     crop: async function () { var im = (await images())[0], p = v('preset').split(':'), ratio, ow, oh; if (p[0] === 'mm') { ow = K.mmToPx(+p[1]); oh = K.mmToPx(+p[2]); ratio = ow / oh; } else if (p[0] === 'free') { ratio = (v('rw') || 1) / (v('rh') || 1); } else { ratio = +p[1] / +p[2]; }
       var b = K.cropBox(iw(im), ih(im), ratio, v('zoom'), v('ox') / 100, v('oy') / 100); if (!ow) { ow = b.w; oh = b.h; } var c = canvas(ow, oh), g = ctx(c); g.fillStyle = '#fff'; g.fillRect(0, 0, ow, oh); g.drawImage(im, b.x, b.y, b.w, b.h, 0, 0, ow, oh);
       if(p[0] === 'mm') c.printDpi = 300;
@@ -144,7 +164,7 @@
     window.__preview = fs.length; }
   var busy = false, again = false, tmr = 0;
   async function autoRun() { if (window.__mzDrag) { clearTimeout(tmr); tmr = setTimeout(autoRun, 120); return; } if (busy) { again = true; return; } busy = true; try { do { again = false; if (TOOL === 'qr' && v('qmode') !== 'read') break; if (TOOL === 'base64' && v('bmode') === 'decode') break; if (!files().length) break; window.__err = null; await R[TOOL](); } while (again); } catch (e) { msg(T.err + (e.message || e)); window.__err = String(e.message || e); } busy = false; }
-  function schedule(e) { if (e && e.target && e.target.id === 'files' && ORIG[TOOL]) { previewOriginals(); return; } if (!AUTO[TOOL]) return; if (e && e.target && /^(b64in|text)$/.test(e.target.id) && TOOL !== 'qr') return; clearTimeout(tmr); tmr = setTimeout(autoRun, e && e.target && e.target.id === 'files' ? 0 : 250); }
+  function schedule(e) { if (TOOL === 'resize') { resizeEpoch++; $('outCard').hidden = true; window.__out = null; window.__zip = null; } if (e && e.target && e.target.id === 'files' && ORIG[TOOL]) { previewOriginals(); return; } if (!AUTO[TOOL]) return; if (e && e.target && /^(b64in|text)$/.test(e.target.id) && TOOL !== 'qr') return; clearTimeout(tmr); tmr = setTimeout(autoRun, e && e.target && e.target.id === 'files' ? 0 : 250); }
   box.addEventListener('change', schedule); box.addEventListener('input', schedule);
   // 馬賽克多區域：每次在預覽圖上拖曳新增一個區域；點選區域可選取（滑桿編輯選取的區域）；× 刪除、清除全部。框線只是覆蓋層，不會進入下載檔
   var MZ = null, MZS = 0;
